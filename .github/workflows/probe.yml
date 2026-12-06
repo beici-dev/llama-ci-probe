@@ -59,6 +59,12 @@ jobs:
           echo "===== BEFORE ====="
           eval "$MEASURE"
 
+      - name: cpuset check before the patch
+        run: |
+          cd /tmp/llama
+          sudo systemd-run --scope --quiet -p AllowedCPUs=0 -- ./build/bin/llama-bench --help 2>&1 \
+            | grep -- "-t, --threads" | head -1 || echo "cpuset unavailable"
+
       - name: apply patch
         run: |
           cd /tmp/llama
@@ -76,7 +82,12 @@ jobs:
           echo "===== AFTER ====="
           eval "$MEASURE"
 
-      - name: cpuset check, if the runner allows it
+      - name: cpuset check after the patch
+        run: |
+          cd /tmp/llama
+          sudo systemd-run --scope --quiet -p AllowedCPUs=0 -- ./build/bin/llama-bench --help 2>&1 \
+            | grep -- "-t, --threads" | head -1 || echo "cpuset unavailable"
+
         run: |
           cd /tmp/llama
           echo "cgroup v2 mounted: $(test -f /sys/fs/cgroup/cgroup.controllers && echo yes || echo no)"
