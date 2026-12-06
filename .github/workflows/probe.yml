@@ -88,17 +88,6 @@ jobs:
           sudo systemd-run --scope --quiet -p AllowedCPUs=0 -- ./build/bin/llama-bench --help 2>&1 \
             | grep -- "-t, --threads" | head -1 || echo "cpuset unavailable"
 
-        run: |
-          cd /tmp/llama
-          echo "cgroup v2 mounted: $(test -f /sys/fs/cgroup/cgroup.controllers && echo yes || echo no)"
-          if command -v systemd-run > /dev/null 2>&1; then
-            echo "--- systemd-run -p AllowedCPUs=0 ---"
-            sudo systemd-run --scope --quiet -p AllowedCPUs=0 -- ./build/bin/llama-bench --help 2>&1 \
-              | grep -- "-t, --threads" || echo "cpuset scope unavailable on this runner"
-          else
-            echo "systemd-run not present"
-          fi
-
       - name: run unit tests on the patched tree
         run: |
           cd /tmp/llama
