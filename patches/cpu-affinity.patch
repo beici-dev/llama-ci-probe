@@ -54,3 +54,4 @@ index 9ea6b51..135d3d1 100644
  // Helper for setting process priority
  
  #if defined(_WIN32)
+
