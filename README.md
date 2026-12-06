@@ -54,6 +54,26 @@ affinity. Measured on an `ubuntu-latest` runner with 4 vCPU and 2 physical cores
 Only the single-CPU rows move, which is the point: a fix that also changed the other rows
 would be a regression.
 
+## What a run looks like
+
+From the `cpu-params` job on a stock `ubuntu-latest` runner, after the patch is applied:
+
+```
+$ llama-bench -m tiny.gguf -p 8 -n 8 -o json
+    "n_threads": 2,                     # the runner has 2 physical cores
+
+$ llama-bench -m tiny.gguf -p 8 -n 8 -o json -C 0x1
+llama-bench: cpu-mask allows 1 CPUs, using 1 threads instead of the default 2
+    "n_threads": 1,                     # the mask sizes the default
+
+$ llama-bench -m tiny.gguf -p 8 -n 8 -o json -t 2 -C 0x1
+    "n_threads": 2,                     # an explicit count is left alone
+```
+
+The last line is the subtle one. `2` is also this runner's default, so a check that
+compares the requested count against the default cannot tell `-t 2` from no `-t` at all,
+and would silently rewrite it to `1`.
+
 ## Case studies
 
 | Patch | Upstream | Result |
