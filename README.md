@@ -44,7 +44,10 @@ ephemeral, so nothing leaks between runs.
 | --- | --- | --- |
 | [`cpu-affinity.patch`](patches/cpu-affinity.patch) | [#17611](https://github.com/ggml-org/llama.cpp/issues/17611) | [before/after](docs/case-cpu-affinity.md), PR [#33866](https://github.com/ggml-org/llama.cpp/pull/33866), [android guard](docs/case-android-guard.md) |
 
-Related reading: [building llama.cpp on Windows with MinGW](docs/mingw-build-notes.md).
+Related reading:
+
+- [building llama.cpp on Windows with MinGW](docs/mingw-build-notes.md)
+- [notes for a first contribution to llama.cpp](docs/contributing-notes.md), the rules the automated checker enforces and the timings to expect
 
 ## Workflows
 
