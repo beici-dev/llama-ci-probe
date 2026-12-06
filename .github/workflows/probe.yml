@@ -1,0 +1,72 @@
+name: probe
+
+on:
+  push:
+    paths:
+      - 'patches/**'
+      - '.github/workflows/probe.yml'
+  workflow_dispatch:
+
+env:
+  # cmake target to build
+  TARGET: llama-bench
+  # shell snippet, run once before and once after the patch is applied
+  MEASURE: |
+    ./build/bin/llama-bench --help 2>&1 | grep -- "-t, --threads" | head -1
+  # patch to apply, relative to repo root
+  PATCH: patches/cpu-affinity.patch
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: host info
+        run: |
+          uname -a
+          echo "nproc=$(nproc)"
+          lscpu | sed -n '1,8p'
+
+      - name: clone upstream
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git /tmp/llama
+          cd /tmp/llama && git log --oneline -1
+
+      - name: build (before)
+        run: |
+          cd /tmp/llama
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLLAMA_CURL=OFF -DGGML_CUDA=OFF
+          cmake --build build --target "$TARGET" -j 4
+
+      - name: measure (before)
+        working-directory: /tmp/llama
+        run: |
+          echo "===== BEFORE ====="
+          eval "$MEASURE"
+
+      - name: apply patch
+        run: |
+          cd /tmp/llama
+          git apply --3way "$GITHUB_WORKSPACE/$PATCH"
+          git diff --stat
+
+      - name: build (after)
+        run: |
+          cd /tmp/llama
+          cmake --build build --target "$TARGET" -j 4
+
+      - name: measure (after)
+        working-directory: /tmp/llama
+        run: |
+          echo "===== AFTER ====="
+          eval "$MEASURE"
+
+      - name: summarise
+        if: always()
+        run: |
+          echo "Compare the BEFORE and AFTER sections above."
