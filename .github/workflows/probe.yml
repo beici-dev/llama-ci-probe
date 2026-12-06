@@ -76,6 +76,16 @@ jobs:
           echo "===== AFTER ====="
           eval "$MEASURE"
 
+      - name: run unit tests on the patched tree
+        run: |
+          cd /tmp/llama
+          cmake -S . -B build-tests -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DLLAMA_BUILD_TESTS=ON -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF \
+            -DLLAMA_CURL=OFF -DGGML_CUDA=OFF
+          cmake --build build-tests --target test-arg-parser -j 4
+          ./build-tests/bin/test-arg-parser
+
       - name: summarise
         if: always()
         run: |
