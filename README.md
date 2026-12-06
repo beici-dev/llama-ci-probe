@@ -1,54 +1,58 @@
 # llama-ci-probe
 
-A build-and-measure harness for [llama.cpp](https://github.com/ggml-org/llama.cpp) patches.
+Your workstation is Windows, the bug is on Linux.
 
-It answers one question as cheaply as possible: **does this patch actually change the
-behaviour, and by how much?**
-
-You write a patch, push it, and get a before/after table back from a clean `ubuntu-latest`
-runner — no local toolchain, no VM, no cloud account. Useful when the machine you develop
-on is not the platform the bug lives on.
+This repo lets you verify a llama.cpp patch on a clean `ubuntu-latest` runner without
+installing a toolchain, renting a VM, or opening a cloud account. You push a patch, you get
+a before/after table back.
 
 ## How it works
 
-The workflow does the same thing every time:
+Every run does the same six things, in one job on one machine:
 
 ```
-checkout the repo (to get the patch)
-  -> clone upstream llama.cpp into /tmp
-  -> build the target tool            (BEFORE)
-  -> run the measurement command      (BEFORE)
-  -> git apply the patch
-  -> rebuild                          (AFTER)
-  -> run the same measurement         (AFTER)
+checkout this repo            (to get the patch)
+clone upstream llama.cpp      into /tmp
+build the target tool         BEFORE
+run the measurement command   BEFORE
+git apply the patch
+rebuild                       AFTER
+run the same measurement      AFTER
 ```
 
-Both halves run on the same machine in the same job, so the two numbers are comparable.
+Because both halves run in the same job, the two numbers are comparable. Runners are
+ephemeral, so nothing leaks between runs.
 
 ## Usage
 
-1. Drop a patch into `patches/`. It must apply with `git apply --3way` against current
+1. Put a patch in `patches/`. It must apply with `git apply --3way` against current
    upstream `master`.
-2. Edit `.github/workflows/probe.yml`:
-   - `TARGET` — the cmake target to build (e.g. `llama-bench`)
-   - `MEASURE` — a shell snippet that prints what you want to compare
+2. Edit the `env:` block in `.github/workflows/probe.yml`:
+
+   | variable  | meaning                                     |
+   | --------- | ------------------------------------------- |
+   | `TARGET`  | cmake target to build, e.g. `llama-bench`   |
+   | `MEASURE` | shell snippet, run before and after         |
+   | `PATCH`   | path to the patch, relative to repo root    |
+
 3. Push. The workflow triggers on changes under `patches/`.
 
 ## Case studies
 
-| Patch | Upstream issue | Result |
+| Patch | Upstream | Result |
 | --- | --- | --- |
-| [`cpu-affinity.patch`](patches/cpu-affinity.patch) | [#17611](https://github.com/ggml-org/llama.cpp/issues/17611) | [before/after →](docs/case-cpu-affinity.md) |
-| n/a (docs) | - | [PR #33864](https://github.com/ggml-org/llama.cpp/pull/33864) |
+| [`cpu-affinity.patch`](patches/cpu-affinity.patch) | [#17611](https://github.com/ggml-org/llama.cpp/issues/17611) | [before/after](docs/case-cpu-affinity.md), PR [#33866](https://github.com/ggml-org/llama.cpp/pull/33866) |
 
-## Notes and limits
+Related reading: [building llama.cpp on Windows with MinGW](docs/mingw-build-notes.md).
 
-- Free tier runners are 4 vCPU / 16 GB. Fine for building llama.cpp CPU backend; useless
-  for anything that needs a GPU.
-- A job dies after 6 hours. A clean build of `llama-bench` takes ~3.5 minutes here.
-- Runners are ephemeral: nothing survives between runs. That is the point.
-- This repo is a workbench, not a product. It exists so that patches can be justified with
-  numbers instead of assertions.
+## Limits
+
+Free runners are 4 vCPU / 16 GB. That is enough for the CPU backend and useless for
+anything that needs a GPU. A job is killed after 6 hours; a clean `llama-bench` build takes
+about 3.5 minutes here.
+
+This is a workbench, not a product. It exists so that a patch can be justified with numbers
+instead of adjectives.
 
 ## License
 
