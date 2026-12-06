@@ -41,9 +41,16 @@ ephemeral, so nothing leaks between runs.
 
 | Patch | Upstream | Result |
 | --- | --- | --- |
-| [`cpu-affinity.patch`](patches/cpu-affinity.patch) | [#17611](https://github.com/ggml-org/llama.cpp/issues/17611) | [before/after](docs/case-cpu-affinity.md), PR [#33866](https://github.com/ggml-org/llama.cpp/pull/33866) |
+| [`cpu-affinity.patch`](patches/cpu-affinity.patch) | [#17611](https://github.com/ggml-org/llama.cpp/issues/17611) | [before/after](docs/case-cpu-affinity.md), PR [#33866](https://github.com/ggml-org/llama.cpp/pull/33866), [android guard](docs/case-android-guard.md) |
 
 Related reading: [building llama.cpp on Windows with MinGW](docs/mingw-build-notes.md).
+
+## Workflows
+
+| file | what it does |
+| --- | --- |
+| [`probe.yml`](.github/workflows/probe.yml) | build before, measure, apply patch, rebuild, measure |
+| [`android-cross.yml`](.github/workflows/android-cross.yml) | cross-compile for `arm64-v8a` with the patch applied |
 
 ## Limits
 
