@@ -10,9 +10,11 @@ on:
 env:
   # cmake target to build
   TARGET: llama-bench
-  # shell snippet, run once before and once after the patch is applied
+  # shell snippet, run once before and once after the patch is applied.
+  # the default one pins the job to a single CPU, which is the case the bundled
+  # patch fixes: before -> 2, after -> 1
   MEASURE: |
-    ./build/bin/llama-bench --help 2>&1 | grep -- "-t, --threads" | head -1
+    taskset -c 0 ./build/bin/llama-bench --help 2>&1 | grep -- "-t, --threads" | head -1
   # patch to apply, relative to repo root
   PATCH: patches/cpu-affinity.patch
 
