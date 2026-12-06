@@ -31,6 +31,18 @@ After the patch it follows the mask.
 The first three rows are unchanged, which matters — a fix that also moved the common case
 would be a regression, not a fix.
 
+## cpuset, not just taskset
+
+`taskset` narrows the affinity mask directly. A cpuset cgroup does it too, and the patch
+should follow both. On the same runner:
+
+```sh
+sudo systemd-run --scope --quiet -p AllowedCPUs=0 -- ./build/bin/llama-bench --help
+```
+
+gives `default: 2` before the patch and `default: 1` after it. A cgroup v2 bandwidth quota
+(`cpu.max`) does not narrow the mask, so it is out of scope; only `cpuset` is covered.
+
 ## Reproduce
 
 ```

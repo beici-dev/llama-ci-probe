@@ -38,6 +38,22 @@ ephemeral, so nothing leaks between runs.
 3. Push. Each workflow watches its own patch file, so changing
    `patches/cpu-affinity.patch` does not start the `cpumask` job and the other way round.
 
+## What the bundled case shows
+
+`patches/cpu-affinity.patch` makes the default thread count follow the process CPU
+affinity. Measured on an `ubuntu-latest` runner with 4 vCPU and 2 physical cores:
+
+| restriction | CPUs allowed | before | after |
+| --- | ---: | ---: | ---: |
+| none | 4 | 2 | 2 |
+| `taskset -c 0-3` | 4 | 2 | 2 |
+| `taskset -c 0,1` | 2 | 2 | 2 |
+| `taskset -c 0` | 1 | 2 | **1** |
+| cpuset `AllowedCPUs=0` | 1 | 2 | **1** |
+
+Only the single-CPU rows move, which is the point: a fix that also changed the other rows
+would be a regression.
+
 ## Case studies
 
 | Patch | Upstream | Result |
