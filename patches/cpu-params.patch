@@ -1,8 +1,8 @@
 diff --git a/common/common.cpp b/common/common.cpp
-index 9ea6b51..8bf3116 100644
+index 9ea6b51..16c1f52 100644
 --- a/common/common.cpp
 +++ b/common/common.cpp
-@@ -309,12 +309,15 @@ bool set_process_priority(enum ggml_sched_priority prio) {
+@@ -309,12 +309,26 @@ bool set_process_priority(enum ggml_sched_priority prio) {
  void postprocess_cpu_params(common_cpu_params & cpuparams, const common_cpu_params * role_model) {
      int32_t n_set = 0;
  
@@ -11,14 +11,25 @@ index 9ea6b51..8bf3116 100644
      if (cpuparams.n_threads < 0) {
          // Assuming everything about cpuparams is invalid
          if (role_model != nullptr) {
++            // The role model fills in what was not set, but a mask the user passed here
++            // is a decision, not a gap. Without this it is replaced by the main mask.
++            const bool mask_valid = cpuparams.mask_valid;
++            bool cpumask[GGML_MAX_N_THREADS];
++            std::memcpy(cpumask, cpuparams.cpumask, sizeof(cpumask));
++
              cpuparams = *role_model;
++
++            if (mask_valid) {
++                cpuparams.mask_valid = true;
++                std::memcpy(cpuparams.cpumask, cpumask, sizeof(cpumask));
++            }
          } else {
              cpuparams.n_threads = common_cpu_get_num_math();
 +            n_threads_is_default = true;
          }
      }
  
-@@ -324,9 +327,15 @@ void postprocess_cpu_params(common_cpu_params & cpuparams, const common_cpu_para
+@@ -324,9 +338,15 @@ void postprocess_cpu_params(common_cpu_params & cpuparams, const common_cpu_para
          }
      }
  
@@ -38,10 +49,50 @@ index 9ea6b51..8bf3116 100644
  }
  
 diff --git a/tests/test-arg-parser.cpp b/tests/test-arg-parser.cpp
-index 36624ba..c8d7190 100644
+index 36624ba..923f71e 100644
 --- a/tests/test-arg-parser.cpp
 +++ b/tests/test-arg-parser.cpp
-@@ -465,9 +465,55 @@ static void test(void) {
+@@ -276,6 +276,39 @@ static void test(void) {
+         assert(parse_shards({"--shard", "model_file.gguf,a.gguf,b.gguf,a.gguf"}) == two);
+     }
+ 
++    {
++        // -Cb overrides the batch mask; it must not be replaced by the main mask just
++        // because -tb was not given
++        common_params batch_params;
++        std::vector<std::string> batch_argv = {"binary_name", "-m", "model_file.gguf", "-C", "0xf", "-Cb", "0x1"};
++        assert(true == common_params_parse(batch_argv.size(), list_str_to_char(batch_argv).data(), batch_params, LLAMA_EXAMPLE_COMMON));
++        assert(batch_params.cpuparams.mask_valid);
++        assert(batch_params.cpuparams_batch.mask_valid);
++        assert(batch_params.cpuparams_batch.cpumask[0] == true);
++        assert(batch_params.cpuparams_batch.cpumask[1] == false);
++        assert(batch_params.cpuparams_batch.cpumask[2] == false);
++        assert(batch_params.cpuparams_batch.cpumask[3] == false);
++    }
++
++    {
++        // the range spelling sets the same mask and must survive the same way
++        common_params range_params;
++        std::vector<std::string> range_argv = {"binary_name", "-m", "model_file.gguf", "-C", "0xf", "-Crb", "4-4"};
++        assert(true == common_params_parse(range_argv.size(), list_str_to_char(range_argv).data(), range_params, LLAMA_EXAMPLE_COMMON));
++        assert(range_params.cpuparams_batch.mask_valid);
++        assert(range_params.cpuparams_batch.cpumask[4] == true);
++        assert(range_params.cpuparams_batch.cpumask[0] == false);
++    }
++
++    {
++        // without -Cb the batch params still inherit the main mask, which is the documented default
++        common_params inherit_params;
++        std::vector<std::string> inherit_argv = {"binary_name", "-m", "model_file.gguf", "-C", "0xf"};
++        assert(true == common_params_parse(inherit_argv.size(), list_str_to_char(inherit_argv).data(), inherit_params, LLAMA_EXAMPLE_COMMON));
++        assert(inherit_params.cpuparams_batch.mask_valid);
++        assert(std::memcmp(inherit_params.cpuparams.cpumask, inherit_params.cpuparams_batch.cpumask, GGML_MAX_N_THREADS) == 0);
++    }
++
+     argv = {"binary_name", "-t", "1234"};
+     assert(true == common_params_parse(argv.size(), list_str_to_char(argv).data(), params, LLAMA_EXAMPLE_COMMON));
+     assert(params.cpuparams.n_threads == 1234);
+@@ -465,9 +498,55 @@ static void test(void) {
      printf("test-arg-parser: all tests OK\n\n");
  }
  

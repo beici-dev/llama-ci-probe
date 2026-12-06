@@ -1,9 +1,9 @@
-name: cpumask
+name: cpu-params
 
 on:
   push:
     paths:
-      - 'patches/cpumask-default-threads.patch'
+      - 'patches/cpu-params.patch'
       - '.github/workflows/cpumask.yml'
   workflow_dispatch:
 
@@ -28,7 +28,7 @@ jobs:
       - name: apply patch
         run: |
           cd /tmp/llama
-          git apply --3way "$GITHUB_WORKSPACE/patches/cpumask-default-threads.patch"
+          git apply --3way "$GITHUB_WORKSPACE/patches/cpu-params.patch"
           git diff --stat
 
       - name: unit test must pass on the patched tree
