@@ -1,0 +1,149 @@
+diff --git a/common/common.cpp b/common/common.cpp
+index 9ea6b51..8bf3116 100644
+--- a/common/common.cpp
++++ b/common/common.cpp
+@@ -309,12 +309,15 @@ bool set_process_priority(enum ggml_sched_priority prio) {
+ void postprocess_cpu_params(common_cpu_params & cpuparams, const common_cpu_params * role_model) {
+     int32_t n_set = 0;
+ 
++    bool n_threads_is_default = false;
++
+     if (cpuparams.n_threads < 0) {
+         // Assuming everything about cpuparams is invalid
+         if (role_model != nullptr) {
+             cpuparams = *role_model;
+         } else {
+             cpuparams.n_threads = common_cpu_get_num_math();
++            n_threads_is_default = true;
+         }
+     }
+ 
+@@ -324,9 +327,15 @@ void postprocess_cpu_params(common_cpu_params & cpuparams, const common_cpu_para
+         }
+     }
+ 
+-    if (n_set && n_set < cpuparams.n_threads) {
+-        // Not enough set bits, may experience performance issues.
+-        COM_WRN("Not enough set bits in CPU mask (%d) to satisfy requested thread count: %d\n", n_set, cpuparams.n_threads);
++    if (cpuparams.mask_valid && n_set && n_set < cpuparams.n_threads) {
++        if (n_threads_is_default) {
++            // The default counts the cores of the machine, but the mask restricts this
++            // process to fewer CPUs. Size the pool to the mask instead of oversubscribing.
++            cpuparams.n_threads = n_set;
++        } else {
++            // Not enough set bits, may experience performance issues.
++            COM_WRN("Not enough set bits in CPU mask (%d) to satisfy requested thread count: %d\n", n_set, cpuparams.n_threads);
++        }
+     }
+ }
+ 
+diff --git a/tests/test-arg-parser.cpp b/tests/test-arg-parser.cpp
+index 36624ba..c8d7190 100644
+--- a/tests/test-arg-parser.cpp
++++ b/tests/test-arg-parser.cpp
+@@ -465,9 +465,55 @@ static void test(void) {
+     printf("test-arg-parser: all tests OK\n\n");
+ }
+ 
++// A CPU mask narrower than the machine should size the default thread count down,
++// while an explicit count stays the caller's choice.
++static void test_cpu_mask_sizes_default_threads(void) {
++    const int32_t n_math = common_cpu_get_num_math();
++
++    {
++        common_cpu_params p;
++        p.n_threads  = -1;
++        p.mask_valid = true;
++        p.cpumask[0] = true;
++        postprocess_cpu_params(p, nullptr);
++        assert(p.n_threads == 1);
++    }
++
++    {
++        common_cpu_params p;
++        p.n_threads  = -1;
++        p.mask_valid = true;
++        for (int i = 0; i < GGML_MAX_N_THREADS; i++) {
++            p.cpumask[i] = true;
++        }
++        postprocess_cpu_params(p, nullptr);
++        assert(p.n_threads == n_math);
++    }
++
++    {
++        common_cpu_params p;
++        p.n_threads  = 2;
++        p.mask_valid = true;
++        p.cpumask[0] = true;
++        postprocess_cpu_params(p, nullptr);
++        assert(p.n_threads == 2);
++    }
++
++    {
++        // a mask that is not marked valid must not change the count
++        common_cpu_params p;
++        p.n_threads  = -1;
++        p.mask_valid = false;
++        p.cpumask[0] = true;
++        postprocess_cpu_params(p, nullptr);
++        assert(p.n_threads == n_math);
++    }
++}
++
+ int main(void) {
+     try {
+         test();
++        test_cpu_mask_sizes_default_threads();
+     } catch (std::exception & e) {
+         fprintf(stderr, "test-arg-parser: exception: %s\n", e.what());
+         return 1;
+diff --git a/tools/llama-bench/llama-bench.cpp b/tools/llama-bench/llama-bench.cpp
+index 981599d..f4b2f2f 100644
+--- a/tools/llama-bench/llama-bench.cpp
++++ b/tools/llama-bench/llama-bench.cpp
+@@ -376,6 +376,8 @@ struct cmd_params {
+     bool                             no_warmup;
+     output_formats                   output_format;
+     output_formats                   output_format_stderr;
++    // set before the default substitution, so "-t <default value>" is not confused with no -t
++    bool                             n_threads_explicit = false;
+ };
+ 
+ static const cmd_params cmd_params_defaults = {
+@@ -1159,6 +1161,8 @@ static cmd_params parse_cmd_params(int argc, char ** argv) {
+     }
+     if (params.n_threads.empty()) {
+         params.n_threads = cmd_params_defaults.n_threads;
++    } else {
++        params.n_threads_explicit = true;
+     }
+     if (params.cpu_mask.empty()) {
+         params.cpu_mask = cmd_params_defaults.cpu_mask;
+@@ -2385,6 +2389,27 @@ int llama_bench(int argc, char ** argv) {
+             llama_model_free(lmodel);
+             exit(1);
+         }
++
++        // Without -t the thread count came from the machine, which may be wider than the
++        // mask allows, so follow the mask. With -t the value is the caller's choice and is
++        // left alone. params.n_threads_explicit records which of the two happened, before
++        // the default substitution above; comparing against the default value cannot tell
++        // "-t 8" from no -t at all when 8 happens to be the default.
++        if (!params.n_threads_explicit) {
++            int n_mask = 0;
++            for (int i = 0; i < GGML_MAX_N_THREADS; ++i) {
++                if (tpp.cpumask[i]) {
++                    ++n_mask;
++                }
++            }
++            if (n_mask > 0 && n_mask < tpp.n_threads) {
++                fprintf(stderr, "llama-bench: cpu-mask allows %d CPUs, using %d threads instead of the default %d\n",
++                        n_mask, n_mask, tpp.n_threads);
++                tpp.n_threads = n_mask;
++                // keep the per-test count in sync, it sizes the graphs that run on this pool
++                t.n_threads = n_mask;
++            }
++        }
+         tpp.strict_cpu = t.cpu_strict;
+         tpp.poll       = t.poll;
+         tpp.prio       = params.prio;

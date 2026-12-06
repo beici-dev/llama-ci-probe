@@ -1,0 +1,67 @@
+name: cpumask
+
+on:
+  push:
+    paths:
+      - 'patches/cpumask-default-threads.patch'
+      - '.github/workflows/cpumask.yml'
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: clone upstream
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git /tmp/llama
+          cd /tmp/llama && git log --oneline -1
+
+      - name: show host cores
+        run: |
+          nproc
+          lscpu | sed -n '1,6p'
+
+      - name: apply patch
+        run: |
+          cd /tmp/llama
+          git apply --3way "$GITHUB_WORKSPACE/patches/cpumask-default-threads.patch"
+          git diff --stat
+
+      - name: unit test must pass on the patched tree
+        run: |
+          cd /tmp/llama
+          cmake -S . -B build-tests -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DLLAMA_BUILD_TESTS=ON -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF \
+            -DLLAMA_CURL=OFF -DGGML_CUDA=OFF
+          cmake --build build-tests --target test-arg-parser -j 4
+          ./build-tests/bin/test-arg-parser
+
+      - name: build llama-bench and llama-cli
+        run: |
+          cd /tmp/llama
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DGGML_CUDA=OFF
+          cmake --build build --target llama-bench llama-cli -j 4
+
+      - name: behaviour with a mask, no -t
+        run: |
+          cd /tmp/llama
+          curl -sSL -o /tmp/tiny.gguf \
+            https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf
+          echo "--- default ---"
+          ./build/bin/llama-bench -m /tmp/tiny.gguf -p 8 -n 8 -o json | grep -m1 '"n_threads"'
+          echo "--- with -C 0x3 ---"
+          ./build/bin/llama-bench -m /tmp/tiny.gguf -p 8 -n 8 -o json -C 0x3 2>&1 | grep -E 'cpu-mask allows|"n_threads"' | head -2
+          echo "--- explicit -t equal to the default (must be kept) ---"
+          N=$(nproc --all | awk '{print $1}')
+          PHYS=$(lscpu | awk -F: '/Core\(s\) per socket/{gsub(/ /,"",$2); c=$2} /Socket\(s\)/{gsub(/ /,"",$2); s=$2} END{print c*s}')
+          echo "physical cores: $PHYS"
+          ./build/bin/llama-bench -m /tmp/tiny.gguf -p 8 -n 8 -o json -t "$PHYS" -C 0x3 2>&1 | grep -E 'cpu-mask allows|"n_threads"' | head -2
+
+      - name: summarise
+        if: always()
+        run: echo "see the steps above"
