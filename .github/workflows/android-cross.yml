@@ -1,0 +1,61 @@
+name: android-cross
+
+on:
+  push:
+    paths:
+      - 'patches/**'
+      - '.github/workflows/android-cross.yml'
+  workflow_dispatch:
+
+jobs:
+  cross:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" > /dev/null 2>&1 || \
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;26.3.11579264" > /dev/null 2>&1
+          ls "$ANDROID_HOME/ndk"
+
+      - name: clone upstream
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git /tmp/llama
+          cd /tmp/llama && git log --oneline -1
+
+      - name: apply patch
+        run: |
+          cd /tmp/llama
+          git apply --3way "$GITHUB_WORKSPACE/$PATCH"
+          git diff --stat
+        env:
+          PATCH: patches/cpu-affinity.patch
+
+      - name: build for android arm64-v8a
+        run: |
+          NDK_DIR=$(ls -d "$ANDROID_HOME/ndk"/* | head -1)
+          echo "using NDK: $NDK_DIR"
+          cd /tmp/llama
+          cmake -S . -B build-android -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGGML_OPENMP=OFF -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF
+          cmake --build build-android --target llama-bench -j 4
+          ls -l build-android/bin/ || true
+
+      - name: confirm the clamp is not compiled in
+        run: |
+          cd /tmp/llama
+          echo "--- grep for the guard in the patched source ---"
+          sed -n '250,262p' common/common.cpp
+          echo "--- preprocessed android build must not reference pthread_getaffinity_np ---"
+          if nm build-android/bin/llama-bench 2>/dev/null | grep -q pthread_getaffinity_np; then
+            echo "FAIL: pthread_getaffinity_np present in the android binary"
+            exit 1
+          fi
+          echo "OK: pthread_getaffinity_np absent from the android binary"
