@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
 
 env:
-  # cmake target to build
-  TARGET: llama-bench
+  # targets built before and after the patch; kept as one list so a change in
+  # common/ is proven not to break the other tools
   # shell snippet, run once before and once after the patch is applied.
   # the default one pins the job to a single CPU, which is the case the bundled
   # patch fixes: before -> 2, after -> 1
@@ -51,7 +51,7 @@ jobs:
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DLLAMA_CURL=OFF -DGGML_CUDA=OFF
-          cmake --build build --target "$TARGET" -j 4
+          cmake --build build --target llama-cli llama-server llama-bench -j 4
 
       - name: measure (before)
         working-directory: /tmp/llama
@@ -68,7 +68,7 @@ jobs:
       - name: build (after)
         run: |
           cd /tmp/llama
-          cmake --build build --target "$TARGET" -j 4
+          cmake --build build --target llama-cli llama-server llama-bench -j 4
 
       - name: measure (after)
         working-directory: /tmp/llama
