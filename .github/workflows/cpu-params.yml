@@ -4,7 +4,7 @@ on:
   push:
     paths:
       - 'patches/cpu-params.patch'
-      - '.github/workflows/cpumask.yml'
+      - '.github/workflows/cpu-params.yml'
   workflow_dispatch:
 
 jobs:
