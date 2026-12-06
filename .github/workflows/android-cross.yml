@@ -3,7 +3,7 @@ name: android-cross
 on:
   push:
     paths:
-      - 'patches/**'
+      - 'patches/cpu-affinity.patch'
       - '.github/workflows/android-cross.yml'
   workflow_dispatch:
 

@@ -35,7 +35,8 @@ ephemeral, so nothing leaks between runs.
    | `MEASURE` | shell snippet, run before and after         |
    | `PATCH`   | path to the patch, relative to repo root    |
 
-3. Push. The workflow triggers on changes under `patches/`.
+3. Push. Each workflow watches its own patch file, so changing
+   `patches/cpu-affinity.patch` does not start the `cpumask` job and the other way round.
 
 ## Case studies
 

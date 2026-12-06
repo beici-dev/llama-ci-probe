@@ -3,7 +3,7 @@ name: probe
 on:
   push:
     paths:
-      - 'patches/**'
+      - 'patches/cpu-affinity.patch'
       - '.github/workflows/probe.yml'
   workflow_dispatch:
 
