@@ -14,7 +14,7 @@ quotas — do not affect the default thread count.
 
 ## Measurement
 
-Runner: `ubuntu-latest`, AMD EPYC 7763, 4 logical CPUs, 2 physical cores.
+Runner: `ubuntu-latest`, 4 logical CPUs, 2 physical cores.
 
 Everything below is `llama-bench --help`, looking at the printed default:
 

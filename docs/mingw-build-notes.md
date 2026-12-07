@@ -55,8 +55,9 @@ search returns nothing even when the manifest is present.
 
 ## 3. What "works" means
 
-`llama-cli.exe`, 21.15 MB, loads a Qwen3-VL-2B Q4_K_M GGUF and generates text at about
-9.7 t/s on an i7-10750H, CPU only.
+`llama-cli.exe`, 21.15 MB, loads a Qwen3-VL-2B Q4_K_M GGUF and generates text on the CPU
+path. The exact rate depends on the machine, so it is not quoted here; what matters is that
+it produces tokens at all.
 
 A build that links is not a build that runs. Always generate a few tokens before declaring
 success.
